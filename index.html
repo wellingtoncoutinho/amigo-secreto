@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AMIGO SECRETO — Sala Interativa</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Film grain overlay -->
+  <div class="grain-overlay" aria-hidden="true"></div>
+
+  <!-- Custom cursor (+ on hover) -->
+  <div id="custom-cursor" class="custom-cursor" aria-hidden="true">
+    <div class="cursor-ring">
+      <span class="cursor-plus">+</span>
+    </div>
+    <div class="cursor-label" id="cursor-label"></div>
+  </div>
+
+  <!-- =========================================================
+       1. INTRO / SPLASH SCREEN (estilo ooo.agency)
+       ========================================================= -->
+  <section id="intro-screen" class="intro-screen">
+    <div class="intro-inner">
+      <p class="intro-eyebrow" id="intro-eyebrow">EDIÇÃO ESPECIAL · 2026</p>
+      <h1 class="intro-title" id="intro-title">AMIGO SECRETO</h1>
+      <p class="intro-subtitle" id="intro-subtitle">
+        Grupo Férias
+      </p>
+      <button id="enter-room-btn" class="enter-btn" type="button">
+        <span class="enter-btn-plus">+</span>
+        <span id="enter-btn-text">ENTRAR NA SALA</span>
+      </button>
+    </div>
+    <div class="intro-footer">
+      <span>MODO APRESENTAÇÃO</span>
+      <span>ESC = VOLTAR · E = AJUSTAR POSIÇÕES</span>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       2. SALA INTERATIVA (CAMERA + PARALLAX + HOTSPOTS + TV)
+       ========================================================= -->
+  <main id="room-viewport" class="room-viewport" aria-label="Sala interativa do Amigo Secreto">
+    <!-- Top minimal bar -->
+    <header class="hud-top">
+      <div class="hud-brand">
+        <span class="hud-dot"></span>
+        <span id="hud-brand-text">AMIGO SECRETO</span>
+      </div>
+      <div class="hud-actions">
+        <button id="toggle-editor-btn" class="hud-pill" type="button" title="Ativar modo editor para reposicionar hotspots (Tecla E)">
+          <span>✎</span> Ajustar sala (E)
+        </button>
+        <button id="reset-intro-btn" class="hud-pill" type="button" title="Voltar para a tela de abertura">
+          Início
+        </button>
+      </div>
+    </header>
+
+    <!-- Camera container (scales/zooms into hotspots) -->
+    <div id="room-camera" class="room-camera">
+      <!-- Parallax wrapper (follows mouse smoothly) -->
+      <div id="room-parallax" class="room-parallax">
+        <!-- Exact aspect-ratio image stage so % coordinates always match the photo -->
+        <div id="room-stage" class="room-stage">
+          <img id="room-bg-img" class="room-bg-img" src="./assets/sala.jpg" alt="Sala interativa" draggable="false" />
+
+          <!-- Seamless patch that hides the butterfly on the Christmas tree when he flies away -->
+          <img id="tree-no-butterfly-patch" class="tree-no-butterfly-patch" src="./assets/arvore-sem-borboleta.png" alt="" draggable="false" aria-hidden="true" />
+
+          <!-- Butterfly fairy-flight easter egg -->
+          <div id="butterfly-flight-stage" class="butterfly-flight-stage" aria-hidden="true">
+            <img id="fairy-flyer" class="fairy-flyer" src="./assets/fada-borboleta.png" alt="" draggable="false" />
+            <div class="fairy-sparkles">
+              <span>✦</span><span>✧</span><span>✦</span><span>✧</span><span>✦</span>
+            </div>
+          </div>
+
+          <!-- Clipped left glass-door pane for the outside walking & glass-bonk easter egg -->
+          <div id="glass-bonk-stage" class="glass-bonk-stage" aria-hidden="true">
+            <img id="bonk-runner" class="bonk-runner" src="./assets/menino-recorte.png" alt="" draggable="false" />
+            <div id="bonk-impact" class="bonk-impact">
+              <div class="bonk-ring"></div>
+            </div>
+          </div>
+
+          <!-- Mug on the white sofa (replaces the black remote) + coffee spill easter egg -->
+          <div id="mug-spill-stage" class="mug-spill-stage" aria-hidden="true">
+            <div class="coffee-stain">
+              <svg viewBox="0 0 220 120" fill="none">
+                <path class="stain-outer" d="M26 56 C44 26, 98 18, 148 28 C184 36, 212 52, 206 74 C200 96, 152 110, 102 104 C56 98, 12 82, 26 56 Z" fill="rgba(110, 62, 26, 0.58)"/>
+                <path class="stain-inner" d="M32 58 C50 38, 104 32, 142 42 C172 50, 186 64, 174 78 C162 92, 118 96, 78 90 C44 84, 20 72, 32 58 Z" fill="rgba(54, 26, 10, 0.88)"/>
+                <ellipse cx="192" cy="88" rx="9" ry="5" fill="rgba(72, 36, 14, 0.72)"/>
+                <ellipse cx="176" cy="100" rx="6" ry="3.5" fill="rgba(72, 36, 14, 0.65)"/>
+              </svg>
+            </div>
+            <div class="mug-shadow"></div>
+            <img id="sofa-mug-img" class="sofa-mug-img" src="./assets/caneca.png" alt="" draggable="false" />
+          </div>
+
+          <!-- Dynamic hotspots + TV injected by app.js -->
+          <div id="hotspots-layer" class="hotspots-layer"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom minimal HUD (progress + quick navigation) -->
+    <footer class="hud-bottom">
+      <div class="hud-progress">
+        <span id="progress-text">0 / 3 PISTAS ABERTAS</span>
+        <div class="hud-dots" id="hud-dots"></div>
+      </div>
+      <div class="hud-hint" id="hud-hint">Passe o mouse pela sala e clique nos elementos</div>
+    </footer>
+  </main>
+
+  <!-- =========================================================
+       3. MODAL DE PERGUNTA (ZOOM-IN TAB)
+       ========================================================= -->
+  <div id="clue-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-shell">
+      <div class="modal-topbar">
+        <span class="modal-badge" id="modal-badge">PISTA 01</span>
+        <button id="close-clue-btn" class="back-btn" type="button">
+          <span>←</span> VOLTAR PARA A SALA <kbd>ESC</kbd>
+        </button>
+      </div>
+
+      <div class="modal-content" id="modal-content">
+        <h2 class="modal-question" id="modal-question"></h2>
+        <div class="modal-grid" id="modal-grid">
+          <div class="modal-text-col">
+            <h3 class="modal-headline" id="modal-headline"></h3>
+            <p class="modal-body" id="modal-body"></p>
+            <div class="modal-tags" id="modal-tags"></div>
+          </div>
+          <div class="modal-media-col" id="modal-media-col"></div>
+        </div>
+        <!-- Special moodboard grid for "Coisas que lembram a pessoa" -->
+        <div class="moodboard-grid" id="moodboard-grid" hidden></div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="prev-clue-btn" class="nav-clue-btn" type="button">← Anterior</button>
+        <button id="next-clue-btn" class="nav-clue-btn" type="button">Próxima pista →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       4. MODAL DA TV — REVELAÇÃO FINAL
+       ========================================================= -->
+  <div id="tv-modal" class="modal-backdrop tv-modal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="tv-glitch-flash" id="tv-glitch-flash"></div>
+    <canvas id="confetti-canvas" class="confetti-canvas"></canvas>
+
+    <div class="tv-modal-shell">
+      <div class="modal-topbar">
+        <span class="modal-badge tv-badge">● AO VIVO · REVELAÇÃO</span>
+        <button id="close-tv-btn" class="back-btn" type="button">
+          <span>←</span> VOLTAR PARA A SALA <kbd>ESC</kbd>
+        </button>
+      </div>
+
+      <div class="tv-stage">
+        <!-- Suspense countdown before reveal -->
+        <div id="tv-countdown" class="tv-countdown" hidden>
+          <span class="tv-countdown-label">DECODIFICANDO SINAL...</span>
+          <span class="tv-countdown-num" id="tv-countdown-num">3</span>
+        </div>
+
+        <!-- Reveal player -->
+        <div id="tv-reveal-content" class="tv-reveal-content" hidden>
+          <div class="tv-bezel">
+            <div class="tv-screen-frame" id="tv-media-slot">
+              <!-- Video or placeholder injected here -->
+            </div>
+            <div class="tv-scanlines" aria-hidden="true"></div>
+          </div>
+
+          <div class="tv-reveal-meta">
+            <p class="tv-reveal-subtitle" id="tv-reveal-subtitle"></p>
+            <h2 class="tv-reveal-name" id="tv-reveal-name"></h2>
+            <p class="tv-reveal-caption" id="tv-reveal-caption"></p>
+            <div class="tv-reveal-actions">
+              <button id="replay-reveal-btn" class="hud-pill" type="button">↻ Repetir revelação</button>
+              <button id="burst-confetti-btn" class="hud-pill" type="button">🎉 Mais confete!</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       5. PAINEL DO MODO EDITOR (TECLA E)
+       ========================================================= -->
+  <aside id="editor-panel" class="editor-panel" hidden>
+    <div class="editor-header">
+      <strong>MODO EDITOR DE POSIÇÕES</strong>
+      <button id="close-editor-btn" class="editor-close" type="button">✕</button>
+    </div>
+    <p class="editor-desc">
+      Arraste as caixas sobre a sua foto e puxe o canto inferior direito para redimensionar. Tudo salva automaticamente no navegador!
+    </p>
+    <div class="editor-actions">
+      <button id="copy-coords-btn" class="editor-btn primary" type="button">📋 Copiar coordenadas (JSON)</button>
+      <button id="reset-coords-btn" class="editor-btn" type="button">↺ Resetar padrão</button>
+    </div>
+    <div id="editor-toast" class="editor-toast" hidden>Copiado para a área de transferência!</div>
+  </aside>
+
+  <script src="./config.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
