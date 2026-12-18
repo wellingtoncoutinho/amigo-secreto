@@ -147,7 +147,52 @@
 
       <div class="modal-footer">
         <button id="prev-clue-btn" class="nav-clue-btn" type="button">← Anterior</button>
+        <button id="go-elim-btn" class="elim-cta-btn" type="button" hidden>ELIMINAR SUSPEITOS →</button>
         <button id="next-clue-btn" class="nav-clue-btn" type="button">Próxima pista →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       3B. MODAL DE ELIMINAÇÃO — FOTO DO GRUPO
+       ========================================================= -->
+  <div id="elimination-modal" class="modal-backdrop elim-modal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-shell elim-modal-shell">
+      <div class="modal-topbar">
+        <span class="modal-badge" id="elim-badge">RODADA 01 · ELIMINAÇÃO</span>
+        <div class="elim-counter-pill" id="elim-counter-pill">0 / 3 ELIMINADOS</div>
+      </div>
+
+      <div class="elim-body">
+        <div class="elim-info-col">
+          <h2 class="elim-title" id="elim-title">Quem NÃO é o Amigo Secreto?</h2>
+          <p class="elim-subtitle" id="elim-subtitle">
+            Clique nos rostos na foto para eliminar <strong>3 pessoas</strong> nesta rodada.
+          </p>
+          <div class="elim-stats">
+            <div class="elim-stat-box">
+              <span class="elim-stat-label">NESTA RODADA</span>
+              <strong class="elim-stat-val" id="elim-round-progress">0 / 3</strong>
+            </div>
+            <div class="elim-stat-box">
+              <span class="elim-stat-label">AINDA NO JOGO</span>
+              <strong class="elim-stat-val" id="elim-remaining-count">10</strong>
+            </div>
+          </div>
+          <p class="elim-tip">Dica: clicou errado? Clique no rosto de novo para desmarcar.</p>
+        </div>
+
+        <div class="elim-board-col">
+          <div class="elim-board-frame" id="elim-board-frame">
+            <img id="elim-group-img" class="elim-group-img" src="" alt="Foto do grupo" draggable="false" />
+            <div id="elim-faces-layer" class="elim-faces-layer"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="elim-back-clue-btn" class="nav-clue-btn" type="button">← Voltar para a pista</button>
+        <button id="confirm-elim-btn" class="elim-cta-btn" type="button" disabled>CONFIRMAR E VOLTAR PARA A SALA →</button>
       </div>
     </div>
   </div>

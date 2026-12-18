@@ -2,15 +2,20 @@
   const CONFIG = window.AMIGO_CONFIG;
   if (!CONFIG) return;
 
-  const STORAGE_KEY = "amigo_secreto_layout_v4";
+  const STORAGE_KEY = "amigo_secreto_layout_v6";
 
   // State
+  const ELIM = CONFIG.elimination || { enabled: false, rounds: [], faces: [] };
   let roomEntered = false;
   let editorMode = false;
   let activeClueIndex = -1;
   let tvModalOpen = false;
+  let elimModalOpen = false;
+  let activeElimRound = -1;
+  let trailStep = 0; // 0 -> Pista 01, 1 -> Pista 02, 2 -> Pista 03, 3 -> TV
   let bonkInProgress = false;
   const visitedClues = new Set();
+  const eliminatedByRound = new Map(); // faceId -> roundIndex
 
   // Parallax lerp state
   let targetPanX = 0;
@@ -55,6 +60,20 @@
   const modalTags = document.getElementById("modal-tags");
   const modalMediaCol = document.getElementById("modal-media-col");
   const moodboardGrid = document.getElementById("moodboard-grid");
+  const goElimBtn = document.getElementById("go-elim-btn");
+
+  // Elimination Modal refs
+  const elimModal = document.getElementById("elimination-modal");
+  const elimBadge = document.getElementById("elim-badge");
+  const elimCounterPill = document.getElementById("elim-counter-pill");
+  const elimTitle = document.getElementById("elim-title");
+  const elimSubtitle = document.getElementById("elim-subtitle");
+  const elimRoundProgress = document.getElementById("elim-round-progress");
+  const elimRemainingCount = document.getElementById("elim-remaining-count");
+  const elimGroupImg = document.getElementById("elim-group-img");
+  const elimFacesLayer = document.getElementById("elim-faces-layer");
+  const elimBackClueBtn = document.getElementById("elim-back-clue-btn");
+  const confirmElimBtn = document.getElementById("confirm-elim-btn");
 
   // TV Modal refs
   const tvModal = document.getElementById("tv-modal");
@@ -210,6 +229,7 @@
       // Hover cursor
       el.addEventListener("mouseenter", () => {
         if (editorMode) return;
+        if (ELIM.enabled && index !== trailStep) return;
         customCursor.classList.add("hovering");
         customCursor.classList.remove("hovering-tv");
         cursorLabel.textContent = `${clue.number} · ${clue.shortLabel}`;
@@ -221,6 +241,7 @@
       // Click -> zoom into clue (or play special easter egg animation first!)
       el.addEventListener("click", (e) => {
         if (editorMode || bonkInProgress) return;
+        if (ELIM.enabled && index !== trailStep) return;
         e.stopPropagation();
         triggerClueWithEasterEgg(index, clue);
       });
@@ -259,6 +280,7 @@
 
     tvEl.addEventListener("mouseenter", () => {
       if (editorMode) return;
+      if (ELIM.enabled && trailStep < CONFIG.clues.length) return;
       customCursor.classList.add("hovering", "hovering-tv");
       cursorLabel.textContent = `${tv.number} · ${tv.shortLabel}`;
     });
@@ -268,12 +290,41 @@
 
     tvEl.addEventListener("click", (e) => {
       if (editorMode) return;
+      if (ELIM.enabled && trailStep < CONFIG.clues.length) return;
       e.stopPropagation();
       openTvReveal();
     });
 
     attachEditorDrag(tvEl, tv, tvResize);
     hotspotsLayer.appendChild(tvEl);
+
+    updateTrailStates();
+  }
+
+  function updateTrailStates() {
+    if (!ELIM.enabled) {
+      renderProgressHud();
+      return;
+    }
+
+    const clueEls = hotspotsLayer.querySelectorAll(".hotspot-clue");
+    clueEls.forEach((el) => {
+      const idx = Number(el.dataset.index);
+      el.classList.remove("trail-locked", "trail-completed", "trail-active");
+      if (idx < trailStep) {
+        el.classList.add("trail-completed");
+      } else if (idx === trailStep) {
+        el.classList.add("trail-active");
+      } else {
+        el.classList.add("trail-locked");
+      }
+    });
+
+    const tvEl = hotspotsLayer.querySelector(".hotspot-tv");
+    if (tvEl) {
+      tvEl.classList.toggle("trail-locked", trailStep < CONFIG.clues.length);
+      tvEl.classList.toggle("trail-active", trailStep >= CONFIG.clues.length);
+    }
 
     renderProgressHud();
   }
@@ -340,11 +391,11 @@
   // =========================================================
   function triggerClueWithEasterEgg(index, clue) {
     if (bonkInProgress) return;
-    if (clue.id === "cinco-anos") {
+    if (clue.id === "tiktok") {
       playGlassBonkThenOpen(index, clue);
-    } else if (clue.id === "presa") {
-      playButterflyFlightThenOpen(index, clue);
     } else if (clue.id === "tipo-homem") {
+      playButterflyFlightThenOpen(index, clue);
+    } else if (clue.id === "coisas-lembram") {
       playMugSpillThenOpen(index, clue);
     } else {
       openClue(index);
@@ -582,21 +633,30 @@
 
     modalBadge.textContent = `PISTA ${clue.number} / 0${CONFIG.clues.length}`;
     modalQuestion.textContent = clue.question;
-    modalHeadline.textContent = clue.answerHeadline;
-    modalBody.textContent = clue.answerBody;
+    modalHeadline.textContent = clue.answerHeadline || "";
+    modalHeadline.hidden = !clue.answerHeadline;
+    modalBody.textContent = clue.answerBody || "";
+    modalBody.hidden = !clue.answerBody;
 
     // Tags
     modalTags.innerHTML = "";
-    (clue.tags || []).forEach((t) => {
+    const tagsList = clue.tags || [];
+    modalTags.hidden = tagsList.length === 0;
+    tagsList.forEach((t) => {
       const span = document.createElement("span");
       span.className = "modal-tag";
       span.textContent = `# ${t}`;
       modalTags.appendChild(span);
     });
 
-    // Optional media
+    // Optional media or TikTok phone feed
+    clearTiktokTimers();
     modalMediaCol.innerHTML = "";
-    if (clue.modalMedia) {
+    if (clue.layout === "tiktok" && Array.isArray(clue.tiktokVideos) && clue.tiktokVideos.length) {
+      modalGrid.classList.remove("no-media");
+      modalMediaCol.hidden = false;
+      buildTiktokPhonePlayer(modalMediaCol, clue.tiktokVideos, clue.tiktokDurationSec || 6);
+    } else if (clue.modalMedia) {
       modalGrid.classList.remove("no-media");
       modalMediaCol.hidden = false;
       const node = createMediaNode(clue.modalMedia, "");
@@ -620,8 +680,11 @@
         const visualHtml = item.image
           ? `<img src="${item.image}" alt="${item.label}" />`
           : `<span>${item.emoji || "✨"}</span>`;
+        const catHtml = item.category
+          ? `<span class="mood-card-cat">${item.category}</span>`
+          : "";
         card.innerHTML = `
-          <span class="mood-card-cat">${item.category}</span>
+          ${catHtml}
           <div class="mood-card-visual">${visualHtml}</div>
           <div class="mood-card-label">${item.label}</div>
         `;
@@ -632,20 +695,355 @@
       moodboardGrid.innerHTML = "";
     }
 
+    // Trail / Elimination footer button
+    if (ELIM.enabled) {
+      prevClueBtn.hidden = true;
+      nextClueBtn.hidden = true;
+      if (index === trailStep) {
+        const quota = ELIM.rounds[index] || 2;
+        goElimBtn.hidden = false;
+        goElimBtn.textContent = `ELIMINAR ${quota} SUSPEITOS →`;
+      } else {
+        goElimBtn.hidden = true;
+      }
+    } else {
+      prevClueBtn.hidden = false;
+      nextClueBtn.hidden = false;
+      goElimBtn.hidden = true;
+    }
+
     document.body.classList.add("modal-open");
     clueModal.classList.add("open");
     clueModal.setAttribute("aria-hidden", "false");
     renderProgressHud();
   }
 
-  function closeClue() {
-    // Pause any playing video inside clue modal
+  function closeClue(keepZoom = false) {
+    // Pause any playing video inside clue modal and clear TikTok timers
+    clearTiktokTimers();
     clueModal.querySelectorAll("video").forEach((v) => v.pause());
     clueModal.classList.remove("open");
     clueModal.setAttribute("aria-hidden", "true");
-    document.body.classList.remove("modal-open");
-    activeClueIndex = -1;
-    resetCameraZoom();
+    if (!keepZoom) {
+      document.body.classList.remove("modal-open");
+      activeClueIndex = -1;
+      resetCameraZoom();
+    }
+  }
+
+  // =========================================================
+  // TIKTOK PHONE FEED PLAYER (AUTO-SWIPE EVERY ~6s)
+  // =========================================================
+  let tiktokTimers = [];
+
+  function clearTiktokTimers() {
+    tiktokTimers.forEach((id) => clearTimeout(id));
+    tiktokTimers = [];
+  }
+
+  function buildTiktokPhonePlayer(container, videos, durationSec = 6) {
+    const stage = document.createElement("div");
+    stage.className = "tiktok-stage";
+
+    const phone = document.createElement("div");
+    phone.className = "tiktok-phone";
+
+    const screen = document.createElement("div");
+    screen.className = "tiktok-screen";
+
+    const notch = document.createElement("div");
+    notch.className = "tiktok-notch";
+    screen.appendChild(notch);
+
+    const topUi = document.createElement("div");
+    topUi.className = "tiktok-top-ui";
+    const barsWrap = document.createElement("div");
+    barsWrap.className = "tiktok-progress-bars";
+    barsWrap.style.gridTemplateColumns = `repeat(${videos.length}, 1fr)`;
+    const barFills = [];
+    const barEls = [];
+    videos.forEach(() => {
+      const bar = document.createElement("div");
+      bar.className = "tiktok-pbar";
+      const fill = document.createElement("div");
+      fill.className = "tiktok-pbar-fill";
+      bar.appendChild(fill);
+      barsWrap.appendChild(bar);
+      barEls.push(bar);
+      barFills.push(fill);
+    });
+    const topLabel = document.createElement("div");
+    topLabel.className = "tiktok-top-label";
+    topLabel.textContent = "Republicados";
+    topUi.appendChild(barsWrap);
+    topUi.appendChild(topLabel);
+    screen.appendChild(topUi);
+
+    const track = document.createElement("div");
+    track.className = "tiktok-track";
+
+    const videoEls = videos.map((src) => {
+      const slide = document.createElement("div");
+      slide.className = "tiktok-slide";
+      const v = document.createElement("video");
+      v.src = src;
+      v.playsInline = true;
+      v.preload = "auto";
+      v.muted = false;
+      v.loop = true;
+      slide.appendChild(v);
+      track.appendChild(slide);
+      return v;
+    });
+    screen.appendChild(track);
+
+    const sideIcons = document.createElement("div");
+    sideIcons.className = "tiktok-side-icons";
+    sideIcons.innerHTML = `
+      <div class="tiktok-side-icon">♥<span>12.4k</span></div>
+      <div class="tiktok-side-icon">💬<span>318</span></div>
+      <div class="tiktok-side-icon">🔁<span>Repost</span></div>
+      <div class="tiktok-side-icon">↗<span>Enviar</span></div>
+    `;
+    screen.appendChild(sideIcons);
+
+    const bottomMeta = document.createElement("div");
+    bottomMeta.className = "tiktok-bottom-meta";
+    bottomMeta.innerHTML = `
+      <span class="tiktok-repost-pill">🔁 REPUBLICADO</span>
+      <span class="tiktok-handle">@quem.sera</span>
+    `;
+    screen.appendChild(bottomMeta);
+
+    const finger = document.createElement("div");
+    finger.className = "tiktok-swipe-finger";
+    finger.textContent = "👆";
+    screen.appendChild(finger);
+
+    phone.appendChild(screen);
+    stage.appendChild(phone);
+
+    // Controls below phone
+    const controls = document.createElement("div");
+    controls.className = "tiktok-controls";
+    const numBtns = videos.map((_, idx) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "tiktok-ctrl-btn";
+      b.textContent = `${idx + 1}`;
+      b.addEventListener("click", () => goToVideo(idx, true));
+      controls.appendChild(b);
+      return b;
+    });
+    const replayBtn = document.createElement("button");
+    replayBtn.type = "button";
+    replayBtn.className = "tiktok-ctrl-btn";
+    replayBtn.textContent = "↻ Recomeçar";
+    replayBtn.addEventListener("click", () => goToVideo(0, true));
+    controls.appendChild(replayBtn);
+    stage.appendChild(controls);
+
+    container.appendChild(stage);
+
+    let currentIdx = 0;
+
+    // Click phone to pause/resume current video
+    screen.addEventListener("click", () => {
+      const v = videoEls[currentIdx];
+      if (!v) return;
+      if (v.paused) {
+        v.play().catch(() => {});
+      } else {
+        clearTiktokTimers();
+        v.pause();
+      }
+    });
+
+    function triggerSwipeFinger() {
+      finger.classList.remove("swiping");
+      void finger.offsetWidth;
+      finger.classList.add("swiping");
+    }
+
+    function goToVideo(idx, autoAdvance = true) {
+      clearTiktokTimers();
+      currentIdx = idx;
+
+      track.style.transform = `translateY(-${idx * 100}%)`;
+
+      videoEls.forEach((v, i) => {
+        if (i === idx) {
+          v.currentTime = 0;
+          v.muted = false;
+          v.play().catch(() => {
+            v.muted = true;
+            v.play().catch(() => {});
+          });
+        } else {
+          v.pause();
+        }
+      });
+
+      numBtns.forEach((b, i) => b.classList.toggle("active", i === idx));
+
+      barEls.forEach((bar, i) => {
+        bar.classList.toggle("done", i < idx);
+        const fill = barFills[i];
+        fill.style.transition = "none";
+        fill.style.width = i < idx ? "100%" : "0%";
+      });
+
+      // Animate progress bar for current video
+      const activeFill = barFills[idx];
+      if (activeFill) {
+        void activeFill.offsetWidth;
+        activeFill.style.transition = `width ${durationSec}s linear`;
+        activeFill.style.width = "100%";
+      }
+
+      if (autoAdvance && idx < videos.length - 1) {
+        // Show swipe-up finger slightly before scrolling
+        const swipeDelay = Math.max(500, durationSec * 1000 - 450);
+        tiktokTimers.push(
+          setTimeout(() => {
+            triggerSwipeFinger();
+          }, swipeDelay)
+        );
+        tiktokTimers.push(
+          setTimeout(() => {
+            goToVideo(idx + 1, true);
+          }, durationSec * 1000)
+        );
+      }
+    }
+
+    goToVideo(0, true);
+  }
+
+  // =========================================================
+  // ELIMINATION BOARD MODAL (CLICK FACES ON GROUP PHOTO)
+  // =========================================================
+  function getRoundEliminatedCount(roundIdx) {
+    let n = 0;
+    eliminatedByRound.forEach((r) => {
+      if (r === roundIdx) n++;
+    });
+    return n;
+  }
+
+  function openEliminationModal(roundIndex) {
+    activeElimRound = roundIndex;
+    elimModalOpen = true;
+
+    const quota = ELIM.rounds[roundIndex] || 2;
+    const isLastRound = roundIndex >= CONFIG.clues.length - 1;
+
+    elimBadge.textContent = `RODADA 0${roundIndex + 1} · ELIMINAÇÃO`;
+    elimTitle.textContent = isLastRound
+      ? "Última eliminação antes da TV!"
+      : "Quem NÃO é o Amigo Secreto?";
+    elimSubtitle.innerHTML = `Clique nos rostos na foto para eliminar <strong>${quota} ${quota === 1 ? "pessoa" : "pessoas"}</strong> nesta rodada.`;
+
+    if (elimGroupImg.getAttribute("src") !== ELIM.image) {
+      elimGroupImg.src = ELIM.image;
+    }
+
+    confirmElimBtn.textContent = isLastRound
+      ? "CONFIRMAR E LIBERAR A TV →"
+      : `CONFIRMAR E LIBERAR PISTA 0${roundIndex + 2} →`;
+
+    renderEliminationFaces();
+    updateEliminationUI();
+
+    document.body.classList.add("modal-open");
+    elimModal.classList.add("open");
+    elimModal.setAttribute("aria-hidden", "false");
+  }
+
+  function renderEliminationFaces() {
+    elimFacesLayer.innerHTML = "";
+    const quota = ELIM.rounds[activeElimRound] || 2;
+
+    (ELIM.faces || []).forEach((face) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "elim-face-btn";
+      btn.dataset.faceId = face.id;
+      btn.style.left = `${face.x}%`;
+      btn.style.top = `${face.y}%`;
+      btn.style.width = `${face.size}%`;
+      btn.style.height = `${face.size}%`;
+      btn.setAttribute("aria-label", "Eliminar suspeito");
+
+      btn.innerHTML = `
+        <svg class="elim-x" viewBox="0 0 100 100" aria-hidden="true">
+          <line x1="18" y1="18" x2="82" y2="82" stroke="#ff2e3b" stroke-width="14" stroke-linecap="round"/>
+          <line x1="82" y1="18" x2="18" y2="82" stroke="#ff2e3b" stroke-width="14" stroke-linecap="round"/>
+        </svg>
+      `;
+
+      const elimRound = eliminatedByRound.get(face.id);
+      if (elimRound !== undefined) {
+        if (elimRound < activeElimRound) {
+          btn.classList.add("eliminated-prev");
+        } else if (elimRound === activeElimRound) {
+          btn.classList.add("eliminated");
+        }
+      }
+
+      btn.addEventListener("click", () => {
+        const currentRoundTag = eliminatedByRound.get(face.id);
+        // Locked from earlier rounds
+        if (currentRoundTag !== undefined && currentRoundTag < activeElimRound) {
+          return;
+        }
+        // Toggle off if selected in this round
+        if (currentRoundTag === activeElimRound) {
+          eliminatedByRound.delete(face.id);
+          btn.classList.remove("eliminated");
+          updateEliminationUI();
+          return;
+        }
+        // Check quota before adding
+        const countNow = getRoundEliminatedCount(activeElimRound);
+        if (countNow >= quota) {
+          btn.classList.remove("shake");
+          void btn.offsetWidth;
+          btn.classList.add("shake");
+          return;
+        }
+        eliminatedByRound.set(face.id, activeElimRound);
+        btn.classList.add("eliminated");
+        updateEliminationUI();
+      });
+
+      elimFacesLayer.appendChild(btn);
+    });
+  }
+
+  function updateEliminationUI() {
+    const quota = ELIM.rounds[activeElimRound] || 2;
+    const countNow = getRoundEliminatedCount(activeElimRound);
+    const totalSuspects = ELIM.totalSuspects || 9;
+    const remaining = Math.max(1, totalSuspects - eliminatedByRound.size);
+
+    elimCounterPill.textContent = `${countNow} / ${quota} ELIMINADOS`;
+    elimCounterPill.classList.toggle("ready", countNow >= quota);
+    elimRoundProgress.textContent = `${countNow} / ${quota}`;
+    elimRemainingCount.textContent = String(remaining);
+    confirmElimBtn.disabled = countNow < quota;
+  }
+
+  function closeEliminationModal(keepModalOpen = false) {
+    elimModal.classList.remove("open");
+    elimModal.setAttribute("aria-hidden", "true");
+    elimModalOpen = false;
+    activeElimRound = -1;
+    if (!keepModalOpen) {
+      document.body.classList.remove("modal-open");
+      activeClueIndex = -1;
+      resetCameraZoom();
+    }
   }
 
   // =========================================================
@@ -721,11 +1119,12 @@
     }
 
     tvRevealContent.hidden = false;
-    launchConfetti();
+    launchConfettiSequence(4, 1100);
   }
 
   function closeTvReveal() {
     clearInterval(countdownTimer);
+    clearConfettiSequence();
     tvModal.querySelectorAll("video").forEach((v) => v.pause());
     tvModal.classList.remove("open");
     tvModal.setAttribute("aria-hidden", "true");
@@ -739,24 +1138,42 @@
   // =========================================================
   function renderProgressHud() {
     const total = CONFIG.clues.length;
-    const count = visitedClues.size;
-    progressText.textContent = `${count} / ${total} PISTAS ABERTAS`;
+    const count = ELIM.enabled ? Math.min(trailStep, total) : visitedClues.size;
+    progressText.textContent = ELIM.enabled
+      ? `${count} / ${total} ETAPAS CONCLUÍDAS`
+      : `${count} / ${total} PISTAS ABERTAS`;
 
     hudDots.innerHTML = "";
     CONFIG.clues.forEach((clue, idx) => {
       const dot = document.createElement("button");
       dot.type = "button";
-      dot.className = "hud-clue-dot" + (visitedClues.has(clue.id) ? " visited" : "");
-      dot.title = `${clue.number} · ${clue.shortLabel}`;
+      const isDone = ELIM.enabled ? idx < trailStep : visitedClues.has(clue.id);
+      const isActive = ELIM.enabled && idx === trailStep;
+      const isLocked = ELIM.enabled && idx > trailStep;
+
+      dot.className =
+        "hud-clue-dot" +
+        (isDone ? " visited" : "") +
+        (isActive ? " active-step" : "") +
+        (isLocked ? " locked" : "");
+      dot.title = isLocked
+        ? `Bloqueada — conclua a Pista 0${trailStep + 1} primeiro`
+        : `${clue.number} · ${clue.shortLabel}`;
+      dot.disabled = isLocked;
       dot.addEventListener("click", () => {
-        triggerClueWithEasterEgg(idx, clue);
+        if (isLocked) return;
+        if (isDone) openClue(idx);
+        else triggerClueWithEasterEgg(idx, clue);
       });
       hudDots.appendChild(dot);
     });
 
     if (count >= total) {
-      hudHint.textContent = "Todas as pistas abertas! Agora clique no computador no centro 💻";
+      hudHint.textContent = "Todas as eliminações feitas! Agora clique no computador no centro 💻";
       hudHint.style.color = "var(--accent)";
+    } else if (ELIM.enabled) {
+      hudHint.textContent = `Pista 0${trailStep + 1} liberada — encontre o objeto na sala!`;
+      hudHint.style.color = "";
     } else {
       hudHint.textContent = "Passe o mouse pela sala para achar os easter eggs";
       hudHint.style.color = "";
@@ -864,6 +1281,22 @@
   // =========================================================
   let confettiParticles = [];
   let confettiRunning = false;
+  let confettiTimers = [];
+
+  function clearConfettiSequence() {
+    confettiTimers.forEach((id) => clearTimeout(id));
+    confettiTimers = [];
+  }
+
+  function launchConfettiSequence(times = 4, intervalMs = 1100) {
+    clearConfettiSequence();
+    for (let i = 0; i < times; i++) {
+      const id = setTimeout(() => {
+        if (tvModalOpen) launchConfetti();
+      }, i * intervalMs);
+      confettiTimers.push(id);
+    }
+  }
 
   function launchConfetti() {
     confettiCanvas.width = window.innerWidth;
@@ -957,9 +1390,30 @@
     window.location.reload();
   });
 
-  closeClueBtn.addEventListener("click", closeClue);
+  closeClueBtn.addEventListener("click", () => closeClue());
   clueModal.addEventListener("click", (e) => {
     if (e.target === clueModal) closeClue();
+  });
+
+  goElimBtn.addEventListener("click", () => {
+    const roundIdx = activeClueIndex;
+    if (roundIdx < 0) return;
+    closeClue(true);
+    openEliminationModal(roundIdx);
+  });
+
+  elimBackClueBtn.addEventListener("click", () => {
+    const roundIdx = activeElimRound;
+    closeEliminationModal(true);
+    if (roundIdx >= 0) openClue(roundIdx);
+  });
+
+  confirmElimBtn.addEventListener("click", () => {
+    if (confirmElimBtn.disabled) return;
+    const finishedRound = activeElimRound;
+    trailStep = Math.max(trailStep, finishedRound + 1);
+    closeEliminationModal(false);
+    updateTrailStates();
   });
 
   prevClueBtn.addEventListener("click", () => {
@@ -980,19 +1434,27 @@
 
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      if (tvModalOpen) closeTvReveal();
+      if (elimModalOpen) closeEliminationModal(false);
+      else if (tvModalOpen) closeTvReveal();
       else if (activeClueIndex !== -1) closeClue();
       else if (editorMode) setEditorMode(false);
     } else if ((e.key === "e" || e.key === "E") && roomEntered && !document.body.classList.contains("modal-open")) {
       setEditorMode(!editorMode);
+    } else if (e.key === "R" && e.shiftKey && roomEntered && !document.body.classList.contains("modal-open")) {
+      trailStep = 0;
+      visitedClues.clear();
+      eliminatedByRound.clear();
+      updateTrailStates();
     } else if (e.key === "Enter" && !roomEntered) {
       enterRoomBtn.click();
     } else if (roomEntered && !editorMode && !bonkInProgress && !document.body.classList.contains("modal-open")) {
       const num = Number(e.key);
       if (num >= 1 && num <= CONFIG.clues.length) {
+        if (ELIM.enabled && num - 1 !== trailStep) return;
         const clue = CONFIG.clues[num - 1];
         triggerClueWithEasterEgg(num - 1, clue);
       } else if (num === CONFIG.clues.length + 1) {
+        if (ELIM.enabled && trailStep < CONFIG.clues.length) return;
         openTvReveal();
       }
     }

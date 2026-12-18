@@ -48,13 +48,17 @@ body {
    CUSTOM CURSOR (+ on hotspot hover)
    ========================================================= */
 @media (hover: hover) and (pointer: fine) {
-  body.room-active:not(.editor-mode) {
+  body.room-active:not(.editor-mode):not(.modal-open) {
     cursor: none;
   }
-  body.room-active:not(.editor-mode) button,
-  body.room-active:not(.editor-mode) .hotspot {
+  body.room-active:not(.editor-mode):not(.modal-open) button,
+  body.room-active:not(.editor-mode):not(.modal-open) .hotspot {
     cursor: none;
   }
+}
+
+body.modal-open .custom-cursor {
+  opacity: 0 !important;
 }
 
 .custom-cursor {
@@ -1194,7 +1198,8 @@ body.editor-mode .hotspot-tag {
 }
 
 .mood-card-visual {
-  height: 110px;
+  aspect-ratio: 4 / 3;
+  width: 100%;
   border-radius: 10px;
   background: rgba(0, 0, 0, 0.35);
   display: grid;
@@ -1218,9 +1223,506 @@ body.editor-mode .hotspot-tag {
 .modal-footer {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  gap: 12px;
   padding: 14px 24px;
   border-top: 1px solid var(--border);
   background: rgba(255, 255, 255, 0.02);
+}
+
+/* =========================================================
+   SEQUENTIAL TRAIL STATES & ELIMINATION BOARD
+   ========================================================= */
+body:not(.editor-mode) .hotspot.trail-locked,
+body:not(.editor-mode) .hotspot.trail-completed {
+  pointer-events: none !important;
+  opacity: 0 !important;
+}
+
+body:not(.editor-mode) .hotspot-tv.trail-locked {
+  pointer-events: none !important;
+  opacity: 0.35 !important;
+}
+
+.hud-clue-dot.locked {
+  opacity: 0.25;
+  cursor: not-allowed;
+}
+
+.hud-clue-dot.active-step {
+  border-color: var(--accent);
+  box-shadow: 0 0 10px rgba(255, 46, 59, 0.7);
+  animation: dotPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes dotPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.25); }
+}
+
+.elim-cta-btn {
+  margin-left: auto;
+  background: var(--accent);
+  color: #fff;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 11px 22px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: transform 0.2s ease, opacity 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: 0 8px 24px rgba(255, 46, 59, 0.35);
+}
+
+.elim-cta-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(255, 46, 59, 0.5);
+}
+
+.elim-cta-btn:disabled {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--border);
+  color: rgba(255, 255, 255, 0.35);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.elim-modal-shell {
+  max-width: 1020px;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.elim-modal-shell .modal-topbar,
+.elim-modal-shell .modal-footer {
+  flex-shrink: 0;
+}
+
+.elim-counter-pill {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+}
+
+.elim-counter-pill.ready {
+  border-color: var(--accent);
+  background: rgba(255, 46, 59, 0.18);
+  color: #ff6b74;
+}
+
+.elim-body {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.85fr) minmax(260px, 1.15fr);
+  gap: 24px;
+  padding: 18px 26px;
+  align-items: center;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+@media (max-width: 780px) {
+  .elim-body {
+    grid-template-columns: 1fr;
+    padding: 18px;
+  }
+}
+
+.elim-info-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.elim-title {
+  font-size: clamp(1.5rem, 2.6vw, 2.2rem);
+  line-height: 1.1;
+  margin: 0;
+}
+
+.elim-subtitle {
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 0.98rem;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.elim-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.elim-stat-box {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.elim-stat-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.elim-stat-val {
+  font-size: 1.4rem;
+  color: #fff;
+}
+
+.elim-tip {
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.45);
+  margin: 0;
+}
+
+.elim-board-col {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.elim-board-frame {
+  position: relative;
+  width: min(100%, 54vh, 430px);
+  aspect-ratio: 1 / 1;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  user-select: none;
+}
+
+.elim-group-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+
+.elim-faces-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.elim-face-btn {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+}
+
+.elim-face-btn:hover:not(.eliminated-prev) {
+  border-color: rgba(255, 46, 59, 0.9);
+  background: rgba(255, 46, 59, 0.18);
+  transform: translate(-50%, -50%) scale(1.06);
+}
+
+.elim-face-btn .elim-x {
+  width: 72%;
+  height: 72%;
+  opacity: 0;
+  transform: scale(1.45);
+  transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.75));
+}
+
+.elim-face-btn.eliminated {
+  background: rgba(10, 10, 14, 0.55);
+  backdrop-filter: grayscale(1) contrast(1.1);
+  -webkit-backdrop-filter: grayscale(1) contrast(1.1);
+  border-color: rgba(255, 46, 59, 0.95);
+}
+
+.elim-face-btn.eliminated .elim-x {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.elim-face-btn.eliminated-prev {
+  background: rgba(10, 10, 14, 0.68);
+  backdrop-filter: grayscale(1) brightness(0.75);
+  -webkit-backdrop-filter: grayscale(1) brightness(0.75);
+  border-color: rgba(255, 46, 59, 0.55);
+  cursor: default;
+}
+
+.elim-face-btn.eliminated-prev .elim-x {
+  opacity: 0.78;
+  transform: scale(1);
+}
+
+.elim-face-btn.shake {
+  animation: faceShake 0.3s ease;
+}
+
+@keyframes faceShake {
+  0%, 100% { transform: translate(-50%, -50%); }
+  25% { transform: translate(calc(-50% - 5px), -50%); }
+  75% { transform: translate(calc(-50% + 5px), -50%); }
+}
+
+/* =========================================================
+   TIKTOK SMARTPHONE FEED PLAYER
+   ========================================================= */
+.tiktok-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.tiktok-phone {
+  position: relative;
+  height: min(52vh, 430px);
+  aspect-ratio: 9 / 16;
+  background: #050507;
+  border-radius: 30px;
+  padding: 7px;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  user-select: none;
+}
+
+.tiktok-screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 23px;
+  overflow: hidden;
+  background: #000;
+  cursor: pointer;
+}
+
+.tiktok-notch {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 56px;
+  height: 14px;
+  background: #000;
+  border-radius: 999px;
+  z-index: 12;
+  pointer-events: none;
+}
+
+.tiktok-top-ui {
+  position: absolute;
+  top: 26px;
+  left: 12px;
+  right: 12px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.tiktok-progress-bars {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.tiktok-pbar {
+  height: 2.5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+  overflow: hidden;
+}
+
+.tiktok-pbar-fill {
+  width: 0%;
+  height: 100%;
+  background: #fff;
+  border-radius: 999px;
+}
+
+.tiktok-pbar.done .tiktok-pbar-fill {
+  width: 100%;
+}
+
+.tiktok-top-label {
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+}
+
+.tiktok-track {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tiktok-slide {
+  flex: 0 0 100%;
+  width: 100%;
+  height: 100%;
+  position: relative;
+  background: #000;
+}
+
+.tiktok-slide video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.tiktok-side-icons {
+  position: absolute;
+  right: 8px;
+  bottom: 54px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+  pointer-events: none;
+  font-size: 16px;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.8));
+}
+
+.tiktok-side-icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: #fff;
+  font-size: 17px;
+}
+
+.tiktok-side-icon span {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  opacity: 0.9;
+}
+
+.tiktok-bottom-meta {
+  position: absolute;
+  left: 10px;
+  right: 46px;
+  bottom: 12px;
+  z-index: 10;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+}
+
+.tiktok-repost-pill {
+  align-self: flex-start;
+  background: rgba(255, 214, 10, 0.92);
+  color: #111;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  letter-spacing: 0.04em;
+}
+
+.tiktok-handle {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.tiktok-swipe-finger {
+  position: absolute;
+  left: 50%;
+  bottom: 22%;
+  z-index: 20;
+  font-size: 34px;
+  line-height: 1;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 0) scale(0.9);
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.75));
+}
+
+.tiktok-swipe-finger.swiping {
+  animation: tiktokSwipeUp 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes tiktokSwipeUp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 30px) scale(0.85);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, 10px) scale(1.05);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(-50%, -115px) scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -145px) scale(0.85);
+  }
+}
+
+.tiktok-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tiktok-ctrl-btn {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--border);
+  color: rgba(255, 255, 255, 0.85);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.tiktok-ctrl-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.tiktok-ctrl-btn.active {
+  background: rgba(255, 46, 59, 0.22);
+  border-color: var(--accent);
+  color: #fff;
 }
 
 .nav-clue-btn {
